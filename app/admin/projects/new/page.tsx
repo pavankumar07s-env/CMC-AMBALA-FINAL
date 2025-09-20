@@ -61,7 +61,7 @@ export default function NewProjectPage() {
           </CardHeader>
           <CardContent>
               <MapInterface onRoadsSelect={setSelectedRoads} />
-              <AssignmentsList 
+              {/* <AssignmentsList 
                 refreshTrigger={refreshTrigger}
                 contractors={contractors}
                 selectedRoads={selectedRoads}
@@ -69,7 +69,7 @@ export default function NewProjectPage() {
                 onAssignmentsChange={(assignments) => {
                   setRefreshTrigger(prev => prev + 1)
                 }}
-              />
+              /> */}
             
           </CardContent>
         </Card>

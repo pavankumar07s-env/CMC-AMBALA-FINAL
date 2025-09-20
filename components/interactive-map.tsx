@@ -107,11 +107,12 @@ export function InteractiveMap({ filters }: InteractiveMapProps) {
 
       if (data.projects[0]?.roadSegments?.[0]) {
         const firstSegment = data.projects[0].roadSegments[0]
-        const coords = parseGeometry(firstSegment.geometry)[0]
-        if (coords) {
-          setMapCenter(coords)
+        const paths = parseGeometry(firstSegment.geometry)
+        if (paths && paths[0] && paths[0][0]) {
+          const firstPoint = paths[0][0]
+          setMapCenter(firstPoint)
           if (mapRef.current) {
-            mapRef.current.panTo(coords)
+            mapRef.current.panTo(firstPoint)
           }
         }
       }
@@ -140,25 +141,76 @@ export function InteractiveMap({ filters }: InteractiveMapProps) {
     return () => clearTimeout(timeoutId);
   }, [filters, mapLoaded]) // Remove fetchProjects from deps to prevent double fetching
 
-  const parseGeometry = useCallback((geometry: string) => {
+  const parseGeometry = useCallback((geometry: any) => {
     try {
-      if (geometry.startsWith('LINESTRING')) {
-        return geometry
-          .slice(11, -1)
-          .split(",")
-          .map(p => {
-            const [lng, lat] = p.trim().split(" ").map(Number)
-            return { lat, lng }
-          })
-      } else {
-        const points = JSON.parse(geometry)
-        return points.map((p: any) => ({
-          lat: p.lat || p[1],
-          lng: p.lng || p[0]
-        }))
+      let paths: google.maps.LatLngLiteral[][] = [];
+      
+      // If geometry is already an array of LatLng points
+      if (Array.isArray(geometry) && geometry.length > 0 && ('lat' in geometry[0] || Array.isArray(geometry[0]))) {
+        if ('lat' in geometry[0]) {
+          // Single array of LatLng objects
+          paths = [geometry];
+        } else {
+          // Array of coordinate pairs
+          paths = [geometry.map((coord: number[]) => ({
+            lat: coord[1],
+            lng: coord[0]
+          }))];
+        }
       }
+      // If geometry is a MULTILINESTRING
+      else if (typeof geometry === 'string' && geometry.includes('MULTILINESTRING')) {
+        // Remove 'MULTILINESTRING((' from start and '))' from end
+        const multiString = geometry.replace('MULTILINESTRING((', '').replace('))', '');
+        paths = multiString.split('),(').map(lineString => {
+          // Process each coordinate pair in the linestring
+          return lineString.split(',').map(p => {
+            // Clean and parse coordinates
+            const [lng, lat] = p.trim().split(/\s+/).map(coord => {
+              const num = parseFloat(coord);
+              if (isNaN(num)) {
+                console.error('Invalid coordinate:', coord, 'in', p);
+                throw new Error('Invalid coordinates in MULTILINESTRING');
+              }
+              return num;
+            });
+            return { lat, lng };
+          });
+        });
+      }
+      // If geometry is a LINESTRING
+      else if (typeof geometry === 'string' && geometry.includes('LINESTRING')) {
+        const coordStr = geometry.slice(11, -1);
+        const coords = coordStr.split(',').map(p => {
+          const [lng, lat] = p.trim().split(' ').map(Number);
+          if (isNaN(lng) || isNaN(lat)) {
+            throw new Error('Invalid coordinates in LINESTRING');
+          }
+          return { lat, lng };
+        });
+        paths = [coords];
+      }
+      // If geometry is a JSON string
+      else if (typeof geometry === 'string') {
+        try {
+          const parsedGeom = JSON.parse(geometry);
+          if (Array.isArray(parsedGeom)) {
+            const coords = parsedGeom.map((coord: number[]) => ({
+              lat: coord[1],
+              lng: coord[0]
+            }));
+            paths = [coords];
+          }
+        } catch (e) {
+          console.error('Failed to parse JSON geometry:', e);
+          return [];
+        }
+      }
+
+      // Return all paths for multi-segment support
+      return paths;
     } catch (error) {
-      console.error("Failed to parse geometry:", error)
+      console.error("Failed to parse geometry:", error, geometry)
       return []
     }
   }, [])
@@ -206,13 +258,14 @@ export function InteractiveMap({ filters }: InteractiveMapProps) {
         >
           {projects.map(project => 
             project.roadSegments.map((segment: any) => {
-              const coords = parseGeometry(segment.geometry)
-              if (!coords.length) return null
+              const paths = parseGeometry(segment.geometry)
+              if (!paths || !paths.length) return null
 
-              return (
+              // For each path in the geometry (handles MULTILINESTRING)
+              return paths.map((path, pathIndex) => (
                 <Polyline
-                  key={`${project.id}-${segment.id}`}
-                  path={coords}
+                  key={`${project.id}-${segment.id}-${pathIndex}`}
+                  path={path}
                   options={{
                     strokeColor: segment.status === "active" ? "#ef4444" : "#3b82f6",
                     strokeOpacity: 0.9,
@@ -240,7 +293,7 @@ export function InteractiveMap({ filters }: InteractiveMapProps) {
                     }
                   }}
                 />
-              )
+              ))
             })
           )}
 

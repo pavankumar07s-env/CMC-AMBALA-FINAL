@@ -103,22 +103,35 @@ export function ProjectMap({ location, radius = 500, projectId }: ProjectMapProp
               const firstRoad = roads[0];
               console.log('First road geometry:', firstRoad.geometry);
               
-              // Handle both JSON and LINESTRING formats
-              let coords;
-              if (firstRoad.geometry.startsWith('LINESTRING')) {
-                coords = firstRoad.geometry
-                  .slice(11, -1)
-                  .split(",")[0]
-                  .split(" ")
-                  .map(Number);
-              } else {
-                // Assume JSON array format
-                const points = JSON.parse(firstRoad.geometry);
-                coords = [points[0].lng || points[0][0], points[0].lat || points[0][1]];
+              // Parse the first coordinate from any geometry format
+              let firstPoint;
+              const geom = firstRoad.geometry;
+              
+              if (typeof geom === 'string' && geom.includes('MULTILINESTRING')) {
+                // Extract first point from MULTILINESTRING
+                const multiString = geom.replace('MULTILINESTRING((', '').replace('))', '');
+                const firstCoords = multiString.split('),(')[0].split(',')[0].trim().split(/\s+/).map(Number);
+                firstPoint = { lng: firstCoords[0], lat: firstCoords[1] };
+              }
+              else if (typeof geom === 'string' && geom.includes('LINESTRING')) {
+                // Extract first point from LINESTRING
+                const firstCoords = geom.slice(11, -1).split(',')[0].trim().split(/\s+/).map(Number);
+                firstPoint = { lng: firstCoords[0], lat: firstCoords[1] };
+              }
+              else {
+                // Handle JSON array format
+                const points = typeof geom === 'string' ? JSON.parse(geom) : geom;
+                if (Array.isArray(points) && points.length > 0) {
+                  if ('lat' in points[0]) {
+                    firstPoint = points[0];
+                  } else {
+                    firstPoint = { lng: points[0][0], lat: points[0][1] };
+                  }
+                }
               }
               
-              if (coords && coords.length >= 2) {
-                const newCenter = { lat: coords[1], lng: coords[0] };
+              if (firstPoint) {
+                const newCenter = { lat: firstPoint.lat, lng: firstPoint.lng };
                 setMapCenter(newCenter);
                 map?.setCenter(newCenter);
                 map?.setZoom(15);
@@ -195,28 +208,65 @@ export function ProjectMap({ location, radius = 500, projectId }: ProjectMapProp
         {/* Render road segments */}
         {roadSegments.map((segment) => {
           try {
-            let coords;
-            if (segment.geometry.startsWith('LINESTRING')) {
-              coords = segment.geometry
-                .slice(11, -1)
-                .split(",")
-                .map(p => {
-                  const [lng, lat] = p.trim().split(" ").map(Number)
-                  return { lat, lng }
+            let paths: google.maps.LatLngLiteral[][] = [];
+            const geom = segment.geometry;
+            
+            // If geometry is already an array of LatLng points
+            if (Array.isArray(geom) && geom.length > 0 && ('lat' in geom[0] || Array.isArray(geom[0]))) {
+              if ('lat' in geom[0]) {
+                paths = [geom];
+              } else {
+                paths = [geom.map((coord: number[]) => ({
+                  lat: coord[1],
+                  lng: coord[0]
+                }))];
+              }
+            }
+            // If geometry is a MULTILINESTRING
+            else if (typeof geom === 'string' && geom.includes('MULTILINESTRING')) {
+              const multiString = geom.replace('MULTILINESTRING((', '').replace('))', '');
+              paths = multiString.split('),(').map(lineString => {
+                return lineString.split(',').map(p => {
+                  const [lng, lat] = p.trim().split(/\s+/).map(coord => {
+                    const num = parseFloat(coord);
+                    if (isNaN(num)) {
+                      throw new Error('Invalid coordinates in MULTILINESTRING');
+                    }
+                    return num;
+                  });
+                  return { lat, lng };
                 });
-            } else {
-              // Handle JSON array format
-              const points = JSON.parse(segment.geometry);
-              coords = points.map((p: any) => ({
-                lat: p.lat || p[1],
-                lng: p.lng || p[0]
-              }));
+              });
+            }
+            // If geometry is a LINESTRING
+            else if (typeof geom === 'string' && geom.includes('LINESTRING')) {
+              const coordStr = geom.slice(11, -1);
+              const coords = coordStr.split(',').map(p => {
+                const [lng, lat] = p.trim().split(' ').map(Number);
+                if (isNaN(lng) || isNaN(lat)) {
+                  throw new Error('Invalid coordinates in LINESTRING');
+                }
+                return { lat, lng };
+              });
+              paths = [coords];
+            }
+            // If geometry is a JSON string
+            else if (typeof geom === 'string') {
+              const parsedGeom = JSON.parse(geom);
+              if (Array.isArray(parsedGeom)) {
+                const coords = parsedGeom.map((coord: number[]) => ({
+                  lat: coord[1],
+                  lng: coord[0]
+                }));
+                paths = [coords];
+              }
             }
 
-            return (
+            // Render each path as a separate Polyline
+            return paths.map((path, pathIndex) => (
               <Polyline
-                key={segment.id}
-                path={coords}
+                key={`${segment.id}-${pathIndex}`}
+                path={path}
                 options={{
                   strokeColor: segment.status === "active" ? "#ef4444" : "#3b82f6",
                   strokeOpacity: 0.9,
@@ -235,10 +285,11 @@ export function ProjectMap({ location, radius = 500, projectId }: ProjectMapProp
                   }]
                 }}
               />
-            )
-          } catch (error) {
-            console.error("Failed to parse road geometry:", error)
-            return null
+            ));
+          }
+          catch (err) {
+            console.error(`Failed to parse geometry for road segment ${segment.id}:`, err);
+            return null;
           }
         })}
       </GoogleMap>

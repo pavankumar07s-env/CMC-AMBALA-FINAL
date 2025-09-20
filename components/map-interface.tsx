@@ -218,11 +218,11 @@ export function MapInterface() {
     try {
       // For group assignments, remove all segments in the group
       if (currentAssigningSegment?.groupId) {
-        const group = groups.find(g => g.id === currentAssigningSegment.groupId);
-        if (group) {
-          setDrawnSegments(prev => prev.filter(s => !group.segments.includes(s.id)));
-          setGroups(prev => prev.filter(g => g.id !== currentAssigningSegment.groupId));
-        }
+        // Remove all segments that belong to the group
+        setDrawnSegments(prev => prev.filter(s => s.groupId !== currentAssigningSegment.groupId));
+        
+        // Also remove the group from groups state
+        setGroups(prev => prev.filter(g => g.id !== currentAssigningSegment.groupId));
       } else {
         // Remove single assigned segment
         setDrawnSegments(prev => prev.filter(s => s.id !== currentAssigningSegment?.id));
