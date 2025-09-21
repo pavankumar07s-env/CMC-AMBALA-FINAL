@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -12,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Ward } from "@prisma/client"
 
 interface ProjectFiltersProps {
   filters: {
@@ -25,6 +27,27 @@ interface ProjectFiltersProps {
 }
 
 export function ProjectFilters({ filters, onFilter, onReset }: ProjectFiltersProps) {
+  const [wards, setWards] = useState<Ward[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function fetchWards() {
+      try {
+        const response = await fetch('/api/wards')
+        if (response.ok) {
+          const data = await response.json()
+          setWards(data)
+        }
+      } catch (error) {
+        console.error('Failed to fetch wards:', error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchWards()
+  }, [])
+
   if (!filters) return null;
   return (
     <Card>
@@ -40,10 +63,10 @@ export function ProjectFilters({ filters, onFilter, onReset }: ProjectFiltersPro
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="Planning">Planning</SelectItem>
+              <SelectItem value="Planning">planning</SelectItem>
               <SelectItem value="In Progress">In Progress</SelectItem>
               <SelectItem value="Completed">Completed</SelectItem>
-              <SelectItem value="Tendering">Tendering</SelectItem>
+              <SelectItem value="Tendering">tendering</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -59,10 +82,13 @@ export function ProjectFilters({ filters, onFilter, onReset }: ProjectFiltersPro
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Wards</SelectItem>
-              <SelectItem value="1">Ward 1 - Central</SelectItem>
-              <SelectItem value="5">Ward 5 - Cantt</SelectItem>
-              <SelectItem value="8">Ward 8 - Mahesh Nagar</SelectItem>
-              <SelectItem value="12">Ward 12 - Sector 7</SelectItem>
+              {loading ? (
+                <SelectItem value="loading" disabled>Loading wards...</SelectItem>
+              ) : (
+                wards.map(ward => (
+                  <SelectItem key={ward.id} value={ward.id}>{`Ward ${ward.id} - ${ward.name}`}</SelectItem>
+                ))
+              )}
             </SelectContent>
           </Select>
         </div>

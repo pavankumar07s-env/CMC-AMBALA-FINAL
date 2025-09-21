@@ -18,8 +18,8 @@ interface Conflict {
 
 interface ConflictWarningProps {
   conflicts: Conflict[]
+  onClose: () => void
 }
-
 export function ConflictWarning({ conflicts }: ConflictWarningProps) {
   if (conflicts.length === 0) return null
 

@@ -4,7 +4,8 @@ import { useState, useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowUpDown, MoreHorizontal, Loader2 } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/components/ui/use-toast"
+import { useToast } from "@/components/ui/use-toast"
 import { useSession } from "next-auth/react"
 import useSWR from "swr"
 
@@ -20,6 +21,36 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
+interface Project {
+  id: string
+  name: string
+  status: string
+  ward: {
+    id: string
+    name: string
+    number: number
+  }
+  type: string
+  budget: number
+  completion: number
+  startDate: string | null
+  users?: {
+    userId: string
+    role: string
+  }[]
+}
+
+interface RoadProjectsTableProps {
+  isAdmin?: boolean
+  searchQuery?: string
+  filters?: {
+    status: string
+    ward: string
+    type: string
+    budget: string
+  }
+}
+
 interface RoadProjectsTableProps {
   isAdmin?: boolean
   searchQuery?: string
@@ -33,11 +64,18 @@ interface RoadProjectsTableProps {
 
 export function RoadProjectsTable({ 
   isAdmin = false, 
-  searchQuery = "",
-  filters = { status: "all", ward: "all", type: "all", budget: "all" }
+  searchQuery = "", 
+  filters = {
+    status: "all",
+    ward: "all",
+    type: "all",
+    budget: "all"
+  }
 }: RoadProjectsTableProps) {
   const router = useRouter()
   const { data: session } = useSession()
+  const [projects, setProjects] = useState<Project[]>([])
+  const [filteredProjects, setFilteredProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [actionLoading, setActionLoading] = useState<string | null>(null)
@@ -53,8 +91,6 @@ export function RoadProjectsTable({
     fetch(url).then((res) => res.json())
   )
 
-  const projects = data?.projects || []
-
   useEffect(() => {
     if (swrError) {
       setError(swrError instanceof Error ? swrError.message : "Error loading projects")
@@ -66,12 +102,69 @@ export function RoadProjectsTable({
     }
   }, [isLoading, swrError])
 
+  useEffect(() => {
+    if (data?.projects) {
+      const projectsData = data.projects
+      setProjects(projectsData)
+
+      let filtered = projectsData
+      
+      // Apply search filter
+      if (searchQuery) {
+        const query = searchQuery.toLowerCase()
+        filtered = filtered.filter((project: Project) => 
+          project.name.toLowerCase().includes(query) ||
+          project.id.toString().includes(query) ||
+          project.ward.name.toLowerCase().includes(query)
+        )
+      }
+
+      // Apply status filter
+      if (filters.status !== 'all') {
+        filtered = filtered.filter((project: Project) => 
+          project.status.toLowerCase() === filters.status.toLowerCase()
+        )
+      }
+
+      // Apply ward filter
+      if (filters.ward !== 'all') {
+        filtered = filtered.filter((project: Project) => 
+          project.ward.id === filters.ward
+        )
+      }
+
+      // Apply type filter
+      if (filters.type !== 'all') {
+        filtered = filtered.filter((project: Project) => 
+          project.type.toLowerCase() === filters.type.toLowerCase()
+        )
+      }
+
+      // Apply budget filter
+      if (filters.budget !== 'all') {
+        const [min, max] = filters.budget.split('-').map(Number)
+        filtered = filtered.filter((project: Project) => 
+          project.budget >= min && 
+          (max ? project.budget <= max : true)
+        )
+      }
+
+      setFilteredProjects(filtered)
+    }
+  }, [data, searchQuery, filters])
+
   // For contractors, filter to only assigned projects
-  const filteredProjects = session?.user?.role === "contractor" 
-    ? projects.filter(p =>
+
+  // For contractors, filter to only assigned projects
+  const visibleProjects = session?.user?.role === "contractor" 
+    ? filteredProjects.filter(p =>
         p.users?.some(u => u.userId === session.user.id && u.role === "contractor")
       )
-    : projects
+    : filteredProjects
+
+  const refreshData = () => {
+    router.refresh()
+  }
 
   const handleUpdateStatus = async (projectId: string, status: string) => {
     setActionLoading(projectId)
@@ -84,36 +177,84 @@ export function RoadProjectsTable({
 
       if (!response.ok) throw new Error("Failed to update status")
       
-      await router.replace(router.asPath) // Refresh projects list
-      toast.success("Project status updated successfully")
+      refreshData() // Refresh projects list
+      toast({
+        title: "Success",
+        description: "Project status updated successfully"
+      })
     } catch (err) {
-      toast.error("Failed to update project status")
+       toast({
+        title: "Failed",
+        description: "Project status update failed",
+        variant: "destructive"
+      })
       console.error(err)
     } finally {
       setActionLoading(null)
     }
   }
 
-  const handleDeleteProject = async (projectId: string) => {
-    if (!confirm("Are you sure you want to delete this project? This action cannot be undone.")) {
-      return
-    }
-
-    setActionLoading(projectId)
+    const handleDelete = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this project?")) return
+    
+    setActionLoading(id)
+    
     try {
-      const response = await fetch(`/api/projects/${projectId}`, {
-        method: 'DELETE'
+      const response = await fetch(`/api/projects/${id}`, {
+        method: "DELETE"
       })
-
+      
       if (!response.ok) throw new Error("Failed to delete project")
       
-      await router.replace(router.asPath) // Refresh projects list
-      toast.success("Project deleted successfully")
-    } catch (err) {
-      toast.error("Failed to delete project")
-      console.error(err)
+      refreshData()
+      toast({
+        title: "Project deleted",
+        description: "The project has been deleted successfully."
+      })
+    } catch (error) {
+      console.error("Error deleting project:", error)
+      toast({
+        title: "Error",
+        description: "Failed to delete project. Please try again.",
+        variant: "destructive"
+      })
     } finally {
       setActionLoading(null)
+    }
+  }
+
+  const getStatusVariant = (status: string) => {
+    switch (status.toLowerCase()) {
+      case 'completed':
+        return 'default'
+      case 'in progress':
+        return 'secondary'
+      case 'planning':
+        return 'outline'
+      default:
+        return 'secondary'
+    }
+  }
+
+  const { toast } = useToast()
+  
+  const fetchProjects = async () => {
+    try {
+      const response = await fetch('/api/projects')
+      if (response.ok) {
+        const data = await response.json()
+        setProjects(data)
+        setFilteredProjects(data)
+      }
+    } catch (error) {
+      console.error('Failed to fetch projects:', error)
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to fetch projects"
+      })
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -147,7 +288,7 @@ export function RoadProjectsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {filteredProjects.map((project) => (
+        {visibleProjects.map((project) => (
           <TableRow key={project.id}>
             <TableCell className="font-medium">AMB-{project.id}</TableCell>
             <TableCell>{project.name}</TableCell>
@@ -159,15 +300,7 @@ export function RoadProjectsTable({
             </TableCell>
             <TableCell>
               <Badge
-                variant={
-                  project.status === "Completed"
-                    ? "success"
-                    : project.status === "In Progress"
-                      ? "default"
-                      : project.status === "Planning"
-                        ? "outline"
-                        : "secondary"
-                }
+                variant={getStatusVariant(project.status)}
               >
                 {project.status}
               </Badge>
@@ -229,7 +362,7 @@ export function RoadProjectsTable({
                       </DropdownMenuItem>
                       <DropdownMenuItem 
                         className="text-destructive"
-                        onSelect={() => handleDeleteProject(project.id)}
+                        onSelect={() => handleDelete(project.id)}
                       >
                         Delete project
                       </DropdownMenuItem>

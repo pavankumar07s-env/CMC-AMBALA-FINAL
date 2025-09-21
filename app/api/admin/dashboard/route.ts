@@ -76,7 +76,7 @@ export async function GET() {
   })
 
   // Activities (dummy for now)
-  const activities = []
+  const activities: Array<never> = []
 
   return NextResponse.json({
     kpis: {

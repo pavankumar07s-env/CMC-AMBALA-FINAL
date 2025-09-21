@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/db"
 import { authOptions } from "@/app/api/auth/[...nextauth]/route"
 
-export const runtime = 'edge'
+export const runtime = 'nodejs';
 
 export async function GET(
   request: Request,

@@ -98,13 +98,13 @@ export function SearchFilters() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Budgets</SelectItem>
-              <SelectItem value="low">Low (< ₹1 Cr)</SelectItem>
+              <SelectItem value="low">Low (&lt; ₹1 Cr)</SelectItem>
               <SelectItem value="medium">Medium (₹1-2 Cr)</SelectItem>
-              <SelectItem value="high">High (> ₹2 Cr)</SelectItem>
+              <SelectItem value="high">High (&gt; ₹2 Cr)</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        
+
         <div className="space-y-2">
           <Label htmlFor="date-from">From Date</Label>
           <Input
@@ -114,7 +114,7 @@ export function SearchFilters() {
             onChange={(e) => setDateFrom(e.target.value)}
           />
         </div>
-        
+
         <div className="space-y-2">
           <Label htmlFor="date-to">To Date</Label>
           <Input
