@@ -58,7 +58,7 @@ export default function Home() {
               </div>
               <div className="rounded-lg border bg-background p-4 shadow-sm">
                 <img
-                  src="/placeholder.svg?height=300&width=500"
+                  src="/road.jpg?height=300&width=500"
                   alt="Road maintenance visualization"
                   className="mx-auto h-auto w-full rounded-md object-cover"
                   width={500}
