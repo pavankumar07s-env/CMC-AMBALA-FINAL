@@ -303,12 +303,12 @@ export function InteractiveMap({ filters }: InteractiveMapProps) {
               onCloseClick={() => setSelectedRoad(null)}
             >
               <div className="p-2 max-w-xs">
-                <h3 className="font-semibold mb-1">{selectedRoad.info.projectName}</h3>
-                <p className="text-sm mb-1">Tender ID: {selectedRoad.info.tenderId}</p>
-                <p className="text-sm mb-1">Ward: {selectedRoad.info.ward}</p>
-                <p className="text-sm mb-1">Status: {selectedRoad.info.status}</p>
-                <p className="text-sm mb-1">Type: {selectedRoad.info.type}</p>
-                <p className="text-sm">Length: {(selectedRoad.info.length / 1000).toFixed(2)} km</p>
+                <h3 className="font-semibold mb-1 text-black">{selectedRoad.info.projectName}</h3>
+                <p className="text-sm mb-1 text-black">Tender ID: {selectedRoad.info.tenderId}</p>
+                <p className="text-sm mb-1 text-black">Ward: {selectedRoad.info.ward}</p>
+                <p className="text-sm mb-1 text-black">Status: {selectedRoad.info.status}</p>
+                <p className="text-sm mb-1 text-black">Type: {selectedRoad.info.type}</p>
+                <p className="text-sm text-blue-400">Length: {(selectedRoad.info.length / 1000).toFixed(2)} km</p>
               </div>
             </InfoWindow>
           )}
