@@ -2,6 +2,25 @@
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
+
+interface DashboardData {
+  metrics: {
+    activeProjects: number
+    totalLength: number
+    completionRate: number
+    wardsCovered: number
+  }
+  projectStatus: Array<{
+    name: string
+    value: number
+  }>
+  systemHealth: {
+    uptime: number
+    responseTime: number
+    errorRate: number
+  }
+}
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -21,11 +40,23 @@ export default function ContractorDashboardPage() {
 
   useEffect(() => {
     async function fetchDashboardData() {
-      setLoading(true)
-      const res = await fetch("/api/contractor/dashboard")
-      const data = await res.json()
-      setDashboardData(data)
-      setLoading(false)
+      try {
+        setLoading(true)
+        const res = await fetch("/api/contractor/dashboard")
+        if (!res.ok) {
+          throw new Error("Failed to fetch dashboard data")
+        }
+        const data = await res.json()
+        if (data.error) {
+          throw new Error(data.error)
+        }
+        setDashboardData(data)
+      } catch (error) {
+        console.error("Dashboard error:", error)
+        toast.error("Failed to load dashboard data")
+      } finally {
+        setLoading(false)
+      }
     }
     fetchDashboardData()
   }, [])
