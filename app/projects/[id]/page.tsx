@@ -341,10 +341,7 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
               <CardDescription>Geographic location of the project</CardDescription>
             </CardHeader>
             <CardContent>
-              <ProjectMap 
-                location={project?.location} 
-                radius={project?.type === "new" ? 1000 : 500} 
-              />
+              <ProjectMap location={project.location} projectId={project.id} />
             </CardContent>
           </Card>
 
