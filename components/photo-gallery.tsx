@@ -52,19 +52,25 @@ export function PhotoGallery({ projectId, canEdit = false }: PhotoGalleryProps) 
       const response = await fetch(`/api/media/signed-url?key=${encodeURIComponent(key)}`)
       if (!response.ok) throw new Error("Failed to get signed URL")
       const { url } = await response.json()
-      setSignedUrls(prev => ({ ...prev, [key]: url }))
+      setSignedUrls((prev: Record<string, string>) => ({ ...prev, [key]: url }))
     } catch (err) {
       console.error("Error getting signed URL:", err)
+      toast.error("Failed to load image")
+      setSignedUrls((prev: Record<string, string>) => ({ ...prev, [key]: "" }))
     }
   }
 
   useEffect(() => {
-    photos.forEach(photo => {
-      if (!signedUrls[photo.fileName]) {
-        fetchSignedUrl(photo.fileName)
-      }
-    })
-  }, [photos])
+    const fetchUrls = async () => {
+      const promises = photos.map(async (photo) => {
+        if (!signedUrls[photo.fileName]) {
+          await fetchSignedUrl(photo.fileName);
+        }
+      });
+      await Promise.all(promises);
+    };
+    fetchUrls();
+  }, [photos]);
 
   const fetchPhotos = async () => {
     try {
@@ -166,7 +172,7 @@ export function PhotoGallery({ projectId, canEdit = false }: PhotoGalleryProps) 
               </div>
             </div>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[800px]">
+          <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{photo.milestone?.name || "Project Photo"}</DialogTitle>
               <DialogDescription>
@@ -174,20 +180,24 @@ export function PhotoGallery({ projectId, canEdit = false }: PhotoGalleryProps) 
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4">
-              <div className="overflow-hidden rounded-lg bg-muted">
+              <div className="overflow-hidden rounded-lg bg-muted relative min-h-[300px]">
                 {signedUrls[photo.fileName] ? (
                   <img
-                    src={signedUrls[photo.fileName]} // Use signed URL here
+                    src={signedUrls[photo.fileName]}
                     alt={photo.description || "Project photo"}
-                    className="w-full object-contain"
-                    crossOrigin="anonymous"
-                    onError={() => {
-                      // Clear signed URL to trigger re-fetch
-                      setSignedUrls(prev => ({ ...prev, [photo.fileName]: "" }))
+                    className="w-full h-full max-h-[60vh] object-contain"
+                    loading="lazy"
+                    onError={(e) => {
+                      const target = e.target as HTMLImageElement;
+                      target.onerror = null; // Prevent infinite retry
+                      fetchSignedUrl(photo.fileName); // Try to get a new signed URL
+                      target.src = ""; // Clear the broken image
                     }}
                   />
                 ) : (
-                  <PlaceholderMedia type="image" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="h-8 w-8 animate-spin" />
+                  </div>
                 )}
               </div>
               <div className="grid gap-2">
