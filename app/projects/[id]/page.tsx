@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, use } from "react"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -21,6 +21,7 @@ import { ProjectMap } from "@/components/project-map"
 import { VideoGallery } from "@/components/video-gallery"
 import { toast } from "sonner"
 import { AddMilestoneDialog } from "@/components/add-milestone-dialog"
+import React from "react"
 
 interface ProjectDetails {
   id: string
@@ -56,7 +57,8 @@ interface ProjectDetails {
   }>
 }
 
-export default function ProjectDetailsPage({ params }: { params: { id: string } }) {
+export default function ProjectDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  const resolvedParams = React.use(params)
   const { data: session, status } = useSession()
   const router = useRouter()
   const [project, setProject] = useState<ProjectDetails | null>(null)
@@ -73,7 +75,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
       setLoading(true)
       try {
         // Use /api/projects/[id] for all roles
-        const response = await fetch(`/api/projects/${params.id}`)
+        const response = await fetch(`/api/projects/${resolvedParams.id}`)
         if (!response.ok) throw new Error("Failed to fetch project details")
         const data = await response.json()
         setProject(data)
@@ -88,7 +90,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
     if (status === "authenticated") {
       fetchProjectDetails()
     }
-  }, [params.id, status, router])
+  }, [resolvedParams.id, status, router])
 
   if (loading) {
     return (
@@ -132,7 +134,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
               Back to Projects
             </Button>
           </Link>
-          <Link href={`/projects/${params.id}/edit`}>
+          <Link href={`/projects/${resolvedParams.id}/edit`}>
             <Button size="sm" className="gap-1">
               <Edit className="h-4 w-4" />
               Edit Project
@@ -258,7 +260,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                   </div>
                   {(session?.user?.role === 'admin' || session?.user?.role === 'project_manager') && (
                     <AddMilestoneDialog 
-                      projectId={params.id} 
+                      projectId={resolvedParams.id} 
                       onMilestoneAdded={() => {
                         // Trigger milestone list refresh
                         const milestoneComponent = document.getElementById('milestone-checklist')
@@ -272,8 +274,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                 </CardHeader>
                 <CardContent>
                   <MilestoneChecklist 
-                    id="milestone-checklist"
-                    projectId={params.id} 
+                    projectId={resolvedParams.id} 
                     canEdit={['admin', 'project_manager', 'engineer'].includes(session?.user?.role || '')}
                   />
                 </CardContent>
@@ -292,7 +293,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                   </Button>
                 </CardHeader>
                 <CardContent>
-                  <PhotoGallery />
+                  <PhotoGallery projectId={resolvedParams.id} />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -309,7 +310,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                   </Button>
                 </CardHeader>
                 <CardContent>
-                  <VideoGallery />
+                  <VideoGallery projectId={resolvedParams.id} />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -326,7 +327,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                   </Button>
                 </CardHeader>
                 <CardContent>
-                  <ProjectAuditLog />
+                  <ProjectAuditLog projectId={resolvedParams.id} />
                 </CardContent>
               </Card>
             </TabsContent>
