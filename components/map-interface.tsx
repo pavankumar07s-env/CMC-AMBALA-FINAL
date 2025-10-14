@@ -6,6 +6,8 @@ import type { MouseEvent } from "@react-google-maps/api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Switch } from "@/components/ui/switch"
+import { Label } from "@/components/ui/label"
 import { AssignmentDialog } from "@/components/assignment-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { LatLng, DrawnSegment } from "@/components/assignment-dialog"
@@ -50,11 +52,44 @@ export function MapInterface() {
   const mapRef = useRef<google.maps.Map | null>(null)
   const { toast } = useToast()
   const [currentAssigningSegment, setCurrentAssigningSegment] = useState<DrawnSegment | null>(null)
+
+  // Helper function to calculate distance between two coordinates in meters
+  const calculateDistance = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+    const R = 6371e3; // Earth's radius in meters
+    const φ1 = lat1 * Math.PI/180;
+    const φ2 = lat2 * Math.PI/180;
+    const Δφ = (lat2-lat1) * Math.PI/180;
+    const Δλ = (lng2-lng1) * Math.PI/180;
+
+    const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+              Math.cos(φ1) * Math.cos(φ2) *
+              Math.sin(Δλ/2) * Math.sin(Δλ/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+    return R * c; // Distance in meters
+  }
+
+  // Helper function to calculate total path length
+  const calculatePathLength = (path: LatLng[]): number => {
+    if (path.length < 2) return 0;
+    
+    let totalDistance = 0;
+    for (let i = 0; i < path.length - 1; i++) {
+      totalDistance += calculateDistance(
+        path[i].lat, 
+        path[i].lng, 
+        path[i + 1].lat, 
+        path[i + 1].lng
+      );
+    }
+    return totalDistance;
+  }
   const [segmentStart, setSegmentStart] = useState<LatLng | null>(null)
   const [drawingMode, setDrawingMode] = useState<'waiting' | 'drawing'>('waiting')
   const [groups, setGroups] = useState<SegmentGroup[]>([])
   const [selectedSegments, setSelectedSegments] = useState<string[]>([])
   const [currentGroupId, setCurrentGroupId] = useState<string | null>(null)
+  const [isOfflineMode, setIsOfflineMode] = useState(false)
 
   const onMapLoad = useCallback((map: google.maps.Map) => {
     mapRef.current = map
@@ -133,42 +168,90 @@ export function MapInterface() {
 
     setDrawnSegments(prev => [...prev, tempSegment]);
 
-    try {
-      const response = await fetch("/api/roads/snap", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path }),
+    if (isOfflineMode) {
+      // Offline mode: just use the drawn path without API call
+      const length = calculatePathLength(path);
+      setDrawnSegments(prev =>
+        prev.map(segment =>
+          segment.id === tempSegment.id
+            ? {
+                ...segment,
+                snappedPath: path, // Use the original path as "snapped" path
+                startPoint: path[0],
+                endPoint: path[path.length - 1],
+                length: length,
+                isSnapped: true,
+              }
+            : segment
+        )
+      );
+      toast({
+        description: `Offline segment completed (${(length/1000).toFixed(2)} km). Left-click to start new segment.`,
+        duration: 3000,
       });
+    } else {
+      // Online mode: call API for road snapping
+      try {
+        const response = await fetch("/api/roads/snap", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path }),
+        });
 
-      if (response.ok) {
-        const snappedData = await response.json();
+        if (response.ok) {
+          const snappedData = await response.json();
+          setDrawnSegments(prev =>
+            prev.map(segment =>
+              segment.id === tempSegment.id
+                ? {
+                    ...segment,
+                    snappedPath: snappedData.snappedPath,
+                    startPoint: snappedData.startPoint,
+                    endPoint: snappedData.endPoint,
+                    length: snappedData.length,
+                    isSnapped: true,
+                  }
+                : segment
+            )
+          );
+          toast({
+            description: "Segment snapped to roads. Left-click to start new segment.",
+            duration: 3000,
+          });
+        } else {
+          throw new Error("Failed to snap to roads");
+        }
+      } catch (error) {
+        console.error("Failed to snap to roads:", error);
+        // Fallback to offline mode if API fails
+        const length = calculatePathLength(path);
         setDrawnSegments(prev =>
           prev.map(segment =>
             segment.id === tempSegment.id
               ? {
                   ...segment,
-                  snappedPath: snappedData.snappedPath,
-                  startPoint: snappedData.startPoint,
-                  endPoint: snappedData.endPoint,
-                  length: snappedData.length,
+                  snappedPath: path,
+                  startPoint: path[0],
+                  endPoint: path[path.length - 1],
+                  length: length,
                   isSnapped: true,
                 }
               : segment
           )
         );
+        toast({
+          title: "API Error",
+          description: "Failed to snap to roads. Using offline path.",
+          variant: "destructive",
+          duration: 3000,
+        });
       }
-    } catch (error) {
-      console.error("Failed to snap to roads:", error);
     }
 
     // Reset for next segment
     setSegmentStart(null);
     setCurrentPath([]);
     setDrawingMode('waiting');
-    toast({
-      description: "Segment completed. Left-click to start new segment.",
-      duration: 3000,
-    });
   }
 
   const startDrawing = () => {
@@ -251,19 +334,31 @@ export function MapInterface() {
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
           Road Segment Map
-          <div className="flex gap-2">
-            {!isDrawing ? (
-              <Button onClick={startDrawing}>Draw Road Segment</Button>
-            ) : (
-              <>
-                <Button onClick={finishDrawing} variant="default">
-                  Finish Drawing
-                </Button>
-                <Button onClick={cancelDrawing} variant="outline">
-                  Cancel
-                </Button>
-              </>
-            )}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center space-x-2">
+              <Switch
+                id="offline-mode"
+                checked={isOfflineMode}
+                onCheckedChange={setIsOfflineMode}
+              />
+              <Label htmlFor="offline-mode" className="text-sm">
+                {isOfflineMode ? "Offline Mode" : "Online Mode"}
+              </Label>
+            </div>
+            <div className="flex gap-2">
+              {!isDrawing ? (
+                <Button onClick={startDrawing}>Draw Road Segment</Button>
+              ) : (
+                <>
+                  <Button onClick={finishDrawing} variant="default">
+                    Finish Drawing
+                  </Button>
+                  <Button onClick={cancelDrawing} variant="outline">
+                    Cancel
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
         </CardTitle>
       </CardHeader>
@@ -431,7 +526,11 @@ export function MapInterface() {
         {isDrawing && (
           <div className="mt-4 p-4 bg-blue-50 dark:bg-blue-950 rounded-lg">
             <p className="text-sm text-blue-700 dark:text-blue-300">
-              Click on the map to add points to your road segment. Click "Finish Drawing" when done.
+              <strong>{isOfflineMode ? "Offline Mode:" : "Online Mode:"}</strong> Click on the map to add points to your road segment. 
+              {isOfflineMode 
+                ? " Your drawn path will be used as-is without road snapping." 
+                : " The path will be snapped to roads using Google Maps API."
+              } Click "Finish Drawing" when done.
             </p>
           </div>
         )}
