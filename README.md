@@ -1,4 +1,4 @@
-# Ambala Road Management System
+# CMC Ambala Road Management System
 
 <div align="center">
   <img src="https://img.shields.io/badge/Next.js-15.2.4-black?style=for-the-badge&logo=next.js" alt="Next.js">
